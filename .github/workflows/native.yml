@@ -7,6 +7,7 @@ on:
       - "include/**"
       - "tests/**"
       - "CMakeLists.txt"
+      - "scripts/build-android-deps.sh"
       - "third_party/versions.*"
       - "third_party/patches/**"
       - ".clang-format"
@@ -19,6 +20,7 @@ on:
       - "include/**"
       - "tests/**"
       - "CMakeLists.txt"
+      - "scripts/build-android-deps.sh"
       - "third_party/versions.*"
       - "third_party/patches/**"
       - ".clang-format"
@@ -145,7 +147,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -158,7 +159,7 @@ jobs:
       - run: >-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "ndk;30.0.16248370" "cmake;4.1.2"
-      - run: ./gradlew --no-daemon buildAndroidNativeDeps -PandroidNativeDepsAbi=x86_64 -PandroidNativeDepsJobs=2
+      - run: bash scripts/build-android-deps.sh --abi x86_64 --jobs 2
       - run: sudo apt-get update -qq && sudo apt-get install -y clang clang-tidy cppcheck cmake ninja-build
       - run: >-
           cmake -S . -B build-tidy -G Ninja
