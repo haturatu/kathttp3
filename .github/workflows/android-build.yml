@@ -14,7 +14,9 @@ on:
       - "gradle/**"
       - "gradlew"
       - "scripts/build-android-deps.sh"
-      - "third_party/versions.*"
+      - "scripts/native-deps.sh"
+      - ".gitmodules"
+      - "third_party/upstream/**"
       - "third_party/patches/**"
       - ".github/workflows/android-build.yml"
   push:
@@ -31,7 +33,9 @@ on:
       - "gradle/**"
       - "gradlew"
       - "scripts/build-android-deps.sh"
-      - "third_party/versions.*"
+      - "scripts/native-deps.sh"
+      - ".gitmodules"
+      - "third_party/upstream/**"
       - "third_party/patches/**"
       - ".github/workflows/android-build.yml"
 
@@ -56,6 +60,11 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - name: Read native dependency tree
+        id: native-pins
+        run: |
+          tree=$(git rev-parse HEAD:third_party/upstream)
+          printf 'tree=%s\n' "$tree" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -64,7 +73,7 @@ jobs:
             third_party/src
             third_party/build-android
             third_party/android-deps
-          key: android-native-deps-${{ runner.os }}-${{ hashFiles('third_party/versions.env', 'third_party/versions.cmake', 'third_party/patches/**', 'scripts/build-android-deps.sh') }}
+          key: android-native-deps-${{ runner.os }}-${{ steps.native-pins.outputs.tree }}-${{ hashFiles('.gitmodules', 'third_party/patches/**', 'scripts/build-android-deps.sh', 'scripts/native-deps.sh') }}
       - run: >-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "platforms;android-37.2" "build-tools;37.0.0"

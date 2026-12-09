@@ -2,7 +2,7 @@
 set -euo pipefail
 
 readonly ANDROID_API=26
-readonly BUILD_RECIPE_VERSION=5
+readonly BUILD_RECIPE_VERSION=6
 readonly ANDROID_NDK_VERSION=30.0.16248370
 readonly ANDROID_CMAKE_VERSION=4.1.2
 readonly ANDROID_CMAKE_ARCHIVE_URL="https://dl.google.com/android/repository/cmake-${ANDROID_CMAKE_VERSION}-linux.zip"
@@ -11,20 +11,8 @@ readonly ALL_ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Load the single source of truth for dependency revisions.
-readonly VERSIONS_FILE="${ROOT_DIR}/third_party/versions.env"
-if [[ ! -f "${VERSIONS_FILE}" ]]; then
-  echo "Missing ${VERSIONS_FILE}" >&2
-  exit 1
-fi
-set -a
-# shellcheck source=/dev/null
-source "${VERSIONS_FILE}"
-set +a
-readonly NGTCP2_VERSION="${KATHTTP3_NGTCP2_VERSION}"
-readonly NGHTTP3_VERSION="${KATHTTP3_NGHTTP3_VERSION}"
-# Keep the reviewed BoringSSL revision pinned independently of ngtcp2 releases.
-readonly BORINGSSL_REVISION="${KATHTTP3_BORINGSSL_REVISION}"
+# shellcheck source=scripts/native-deps.sh
+source "${ROOT_DIR}/scripts/native-deps.sh"
 SOURCE_DIR="${ROOT_DIR}/third_party/src"
 BUILD_DIR="${ROOT_DIR}/third_party/build-android"
 OUTPUT_DIR="${ROOT_DIR}/third_party/android-deps"
@@ -57,6 +45,11 @@ if ((${#ABIS[@]} == 0)); then ABIS=("${ALL_ABIS[@]}"); fi
 for abi in "${ABIS[@]}"; do
   [[ " ${ALL_ABIS[*]} " == *" ${abi} "* ]] || { echo "Unsupported ABI: ${abi}" >&2; exit 2; }
 done
+
+BORINGSSL_REVISION="$(native_dep_revision boringssl)"
+NGHTTP3_REVISION="$(native_dep_revision nghttp3)"
+NGTCP2_REVISION="$(native_dep_revision ngtcp2)"
+readonly BORINGSSL_REVISION NGHTTP3_REVISION NGTCP2_REVISION
 
 find_ndk() {
   local candidate sdk best=""
@@ -193,29 +186,13 @@ fi
 mkdir -p "${SOURCE_DIR}" "${BUILD_DIR}" "${OUTPUT_DIR}" "${ROOT_DIR}/.tmp"
 export TMPDIR="${ROOT_DIR}/.tmp"
 
-checkout_source() {
-  local name="$1" url="$2" revision="$3" dir="${SOURCE_DIR}/$1"
-  if [[ ! -d "$dir/.git" ]]; then
-    rm -rf "$dir"
-    git clone --no-checkout "$url" "$dir"
-  fi
-  if ! git -C "$dir" cat-file -e "${revision}^{commit}" 2>/dev/null; then
-    git -C "$dir" fetch --depth 1 origin "$revision"
-  fi
-  git -C "$dir" checkout --detach --force "$revision" >&2
-  # Pinned nghttp3/ngtcp2 tags can reference submodule commits that are older
-  # than the submodule's tip.  A shallow update cannot resolve those commits
-  # on JitPack, so retain the history needed for an exact checkout.
-  git -C "$dir" submodule update --init --recursive >&2
-  printf '%s\n' "$dir"
-}
-
 build_abi() {
   local abi="$1" prefix="${OUTPUT_DIR}/${abi}"
   local bssl_build="${BUILD_DIR}/boringssl-${abi}"
   local h3_build="${BUILD_DIR}/nghttp3-${abi}"
   local tcp2_build="${BUILD_DIR}/ngtcp2-${abi}"
   mkdir -p "${prefix}/include" "${prefix}/lib"
+  rm -f "${prefix}/versions.txt"
 
   echo "==> [${abi}] BoringSSL ${BORINGSSL_REVISION}"
   cmake -S "${BORINGSSL_SRC}" -B "${bssl_build}" "${CMAKE_GENERATOR[@]}" \
@@ -229,7 +206,7 @@ build_abi() {
   rm -rf "${prefix}/include/openssl"
   cp -R "${BORINGSSL_SRC}/include/openssl" "${prefix}/include/openssl"
 
-  echo "==> [${abi}] nghttp3 ${NGHTTP3_VERSION}"
+  echo "==> [${abi}] nghttp3 ${NGHTTP3_REVISION}"
   cmake -S "${NGHTTP3_SRC}" -B "${h3_build}" "${CMAKE_GENERATOR[@]}" \
     -DCMAKE_TOOLCHAIN_FILE="${TOOLCHAIN}" -DANDROID_ABI="${abi}" \
     -DANDROID_PLATFORM="android-${ANDROID_API}" -DANDROID_STL=c++_static \
@@ -239,7 +216,7 @@ build_abi() {
   cmake --build "${h3_build}" --parallel "${JOBS}"
   cmake --install "${h3_build}"
 
-  echo "==> [${abi}] ngtcp2 ${NGTCP2_VERSION} + BoringSSL"
+  echo "==> [${abi}] ngtcp2 ${NGTCP2_REVISION} + BoringSSL"
   cmake -S "${NGTCP2_SRC}" -B "${tcp2_build}" "${CMAKE_GENERATOR[@]}" \
     -DCMAKE_TOOLCHAIN_FILE="${TOOLCHAIN}" -DANDROID_ABI="${abi}" \
     -DANDROID_PLATFORM="android-${ANDROID_API}" -DANDROID_STL=c++_static \
@@ -255,7 +232,7 @@ build_abi() {
   for lib in libssl.a libcrypto.a libnghttp3.a libngtcp2.a libngtcp2_crypto_boringssl.a; do
     [[ -s "${prefix}/lib/${lib}" ]] || { echo "Missing output: ${prefix}/lib/${lib}" >&2; exit 1; }
   done
-  printf '%s\n' "BoringSSL=${BORINGSSL_REVISION}" "nghttp3=${NGHTTP3_VERSION}" "ngtcp2=${NGTCP2_VERSION}" "android_api=${ANDROID_API}" "build_recipe=${BUILD_RECIPE_VERSION}" > "${prefix}/versions.txt"
+  printf '%s\n' "BoringSSL=${BORINGSSL_REVISION}" "nghttp3=${NGHTTP3_REVISION}" "ngtcp2=${NGTCP2_REVISION}" "android_api=${ANDROID_API}" "build_recipe=${BUILD_RECIPE_VERSION}" > "${prefix}/versions.txt"
   echo "==> [${abi}] complete: ${prefix}"
 }
 
@@ -265,8 +242,8 @@ abi_is_complete() {
   local versions="${prefix}/versions.txt"
   [[ -f "${versions}" ]] || return 1
   grep -Fqx "BoringSSL=${BORINGSSL_REVISION}" "${versions}" || return 1
-  grep -Fqx "nghttp3=${NGHTTP3_VERSION}" "${versions}" || return 1
-  grep -Fqx "ngtcp2=${NGTCP2_VERSION}" "${versions}" || return 1
+  grep -Fqx "nghttp3=${NGHTTP3_REVISION}" "${versions}" || return 1
+  grep -Fqx "ngtcp2=${NGTCP2_REVISION}" "${versions}" || return 1
   grep -Fqx "android_api=${ANDROID_API}" "${versions}" || return 1
   grep -Fqx "build_recipe=${BUILD_RECIPE_VERSION}" "${versions}" || return 1
   [[ -d "${prefix}/include/openssl" ]] || return 1
@@ -285,9 +262,12 @@ for abi in "${ABIS[@]}"; do
 done
 
 if ((needs_build)); then
-  BORINGSSL_SRC="$(checkout_source boringssl https://boringssl.googlesource.com/boringssl "${BORINGSSL_REVISION}")"
-  NGHTTP3_SRC="$(checkout_source nghttp3 https://github.com/ngtcp2/nghttp3.git "${NGHTTP3_VERSION}")"
-  NGTCP2_SRC="$(checkout_source ngtcp2 https://github.com/ngtcp2/ngtcp2.git "${NGTCP2_VERSION}")"
+  BORINGSSL_SRC="${SOURCE_DIR}/boringssl"
+  NGHTTP3_SRC="${SOURCE_DIR}/nghttp3"
+  NGTCP2_SRC="${SOURCE_DIR}/ngtcp2"
+  checkout_native_dep boringssl "${BORINGSSL_REVISION}" "${BORINGSSL_SRC}"
+  checkout_native_dep nghttp3 "${NGHTTP3_REVISION}" "${NGHTTP3_SRC}"
+  checkout_native_dep ngtcp2 "${NGTCP2_REVISION}" "${NGTCP2_SRC}"
   # ngtcp2 may receive a late packet for a discarded encryption level.  Its
   # BoringSSL backend must reject a missing native crypto context instead of
   # dereferencing it in EVP_AEAD_CTX_open.
