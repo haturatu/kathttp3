@@ -94,19 +94,12 @@ jobs:
           cmake -S ../boringssl -B ../boringssl-build -G Ninja \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_TESTING=OFF
           cmake --build ../boringssl-build --target ssl crypto --parallel
-          # The BoringSSL archives are deliberately static.  ngtcp2's CMake
-          # symbol probes link them with the C linker, which is not reliable
-          # for this pinned C++ archive.  Assert the two required declarations
-          # in the fixed source and seed the corresponding CMake cache values.
-          grep -q '^#define OPENSSL_IS_BORINGSSL' ../boringssl/include/openssl/base.h
-          grep -q 'SSL_set_quic_early_data_context' ../boringssl/include/openssl/ssl.h
           git clone --depth 1 --branch "$KATHTTP3_NGTCP2_VERSION" --recurse-submodules https://github.com/ngtcp2/ngtcp2.git ../ngtcp2
           git -C ../ngtcp2 apply "$PWD/third_party/patches/ngtcp2-boringssl-null-crypto-context.patch"
           cmake -S ../ngtcp2 -B ../ngtcp2-build -G Ninja \
             -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_INSTALL_PREFIX="$PWD/../quic-prefix" \
             -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF \
             -DENABLE_EXAMPLES=ON -DENABLE_OPENSSL=OFF -DENABLE_BORINGSSL=ON \
-            -DHAVE_BORINGSSL=1 -DHAVE_SSL_SET_QUIC_EARLY_DATA_CONTEXT=1 \
             -DBORINGSSL_INCLUDE_DIR="$PWD/../boringssl/include" \
             -DBORINGSSL_LIBRARIES="$PWD/../boringssl-build/libssl.a;$PWD/../boringssl-build/libcrypto.a" \
             -DLIBNGHTTP3_INCLUDE_DIR="$PWD/../h3-prefix/include" \
