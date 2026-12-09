@@ -2,10 +2,11 @@
 set -euo pipefail
 
 readonly ANDROID_API=26
-readonly BUILD_RECIPE_VERSION=4
-readonly ANDROID_CMAKE_VERSION=3.22.1
-readonly ANDROID_CMAKE_ARCHIVE_URL="https://dl.google.com/android/repository/cmake-3.22.1-linux.zip"
-readonly ANDROID_CMAKE_ARCHIVE_SHA256="9196644852a978012caf7a4067ba1898debf6cc204c3341562771e31080d6869"
+readonly BUILD_RECIPE_VERSION=5
+readonly ANDROID_NDK_VERSION=30.0.16248370
+readonly ANDROID_CMAKE_VERSION=4.1.2
+readonly ANDROID_CMAKE_ARCHIVE_URL="https://dl.google.com/android/repository/cmake-${ANDROID_CMAKE_VERSION}-linux.zip"
+readonly ANDROID_CMAKE_ARCHIVE_SHA256="46bda18f0f3c28a55f88da4ba05fec21abe3d9bca0a78a8b18d444987b3dc817"
 readonly ALL_ABIS=(arm64-v8a armeabi-v7a x86_64 x86)
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -64,8 +65,8 @@ find_ndk() {
   done
   for sdk in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}"; do
     [[ -n "$sdk" ]] || continue
-    if [[ -f "$sdk/ndk/27.0.12077973/build/cmake/android.toolchain.cmake" ]]; then
-      printf '%s\n' "$sdk/ndk/27.0.12077973"; return
+    if [[ -f "$sdk/ndk/${ANDROID_NDK_VERSION}/build/cmake/android.toolchain.cmake" ]]; then
+      printf '%s\n' "$sdk/ndk/${ANDROID_NDK_VERSION}"; return
     fi
     best="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null | sort -V | tail -1)"
     [[ -n "$best" && -f "$best/build/cmake/android.toolchain.cmake" ]] && { printf '%s\n' "$best"; return; }
@@ -120,7 +121,7 @@ install_cmake_archive() {
   target="${sdk}/cmake/${ANDROID_CMAKE_VERSION}"
   archive="$(mktemp "${TMPDIR:-/tmp}/kathttp3-cmake.XXXXXX")"
 
-  echo "Downloading Android SDK CMake ${ANDROID_CMAKE_VERSION} from its pinned official archive." >&2
+  echo "Downloading Android SDK CMake ${ANDROID_CMAKE_VERSION} from its pinned official archive."
   curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
     "${ANDROID_CMAKE_ARCHIVE_URL}" --output "${archive}"
   printf '%s  %s\n' "${ANDROID_CMAKE_ARCHIVE_SHA256}" "${archive}" | sha256sum -c - >&2
@@ -140,10 +141,6 @@ install_cmake_archive() {
 
 ensure_cmake() {
   local candidate sdk sdkmanager ndk_sdk
-  if command -v cmake >/dev/null 2>&1; then
-    return
-  fi
-
   ndk_sdk="$(cd "${NDK}/../.." && pwd)"
   for sdk in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "${ndk_sdk}"; do
     [[ -n "${sdk}" ]] || continue
@@ -153,6 +150,9 @@ ensure_cmake() {
       return
     fi
   done
+  if command -v cmake >/dev/null 2>&1; then
+    return
+  fi
 
   # JitPack's legacy sdkmanager fails under Java 17 because its JAXB classes
   # are absent.  The official archive has the same fixed SDK package layout,
@@ -221,7 +221,7 @@ build_abi() {
   cmake -S "${BORINGSSL_SRC}" -B "${bssl_build}" "${CMAKE_GENERATOR[@]}" \
     -DCMAKE_TOOLCHAIN_FILE="${TOOLCHAIN}" -DANDROID_ABI="${abi}" \
     -DANDROID_PLATFORM="android-${ANDROID_API}" -DANDROID_STL=c++_static \
-    -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+    -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
     -DBORINGSSL_ALLOW_CXX_RUNTIME=ON
   cmake --build "${bssl_build}" --target ssl crypto --parallel "${JOBS}"
   cp -f "${bssl_build}/libssl.a" "${prefix}/lib/libssl.a"

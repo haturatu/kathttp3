@@ -1,8 +1,7 @@
 plugins {
     id("com.android.library") version "9.5.3" apply false
     id("com.android.application") version "9.5.3" apply false
-    // AGP 9 supplies Kotlin support itself.  Keep only the Compose compiler
-    // plugin, which is intentionally paired with its Kotlin 2.4 release.
+    // AGP 9 supplies built-in Kotlin support. The Compose compiler uses its own plugin.
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
 }
 

@@ -5,7 +5,12 @@ plugins {
 
 android {
     namespace = "dev.kathttp3"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         minSdk = 26
@@ -28,9 +33,6 @@ android {
                 arguments(
                     "-DKATHTTP3_BUILD_TESTS=OFF",
                     "-DKATHTTP3_BUILD_JNI=ON",
-                    // NDK r27 needs this opt-in to produce 16 KB page-size
-                    // compatible ELF shared libraries on Android 15+.
-                    "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                     "-DKATHTTP3_DEPS_ROOT=${
                         project.findProperty("kathttp3DepsRoot")
                             ?: rootProject.file("third_party/android-deps")
@@ -41,12 +43,12 @@ android {
         }
     }
 
-    ndkVersion = "27.0.12077973"
+    ndkVersion = "30.0.16248370"
 
     externalNativeBuild {
         cmake {
             path = file("../CMakeLists.txt")
-            version = "3.22.1"
+            version = "4.1.2"
         }
     }
 

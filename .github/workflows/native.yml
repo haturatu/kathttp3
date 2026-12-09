@@ -7,6 +7,8 @@ on:
       - "include/**"
       - "tests/**"
       - "CMakeLists.txt"
+      - "scripts/build-android-deps.sh"
+      - "third_party/versions.*"
       - "third_party/patches/**"
       - ".clang-format"
       - ".clang-tidy"
@@ -18,6 +20,8 @@ on:
       - "include/**"
       - "tests/**"
       - "CMakeLists.txt"
+      - "scripts/build-android-deps.sh"
+      - "third_party/versions.*"
       - "third_party/patches/**"
       - ".clang-format"
       - ".clang-tidy"
@@ -78,31 +82,26 @@ jobs:
             cmake ninja-build pkg-config git openssl libev-dev libbrotli-dev g++-14
       - name: Build ngtcp2 example HTTP/3 server
         run: |
-          # v1.17.0 is an annotated tag; fetch its resolved commit and the
-          # parser/test submodules required by nghttp3's CMake build.
-          git init ../nghttp3
-          git -C ../nghttp3 remote add origin https://github.com/ngtcp2/nghttp3.git
-          git -C ../nghttp3 fetch --depth 1 origin 06b46ec9189be3a49c78a283b625882d8a6e3237
-          git -C ../nghttp3 checkout --detach FETCH_HEAD
-          git -C ../nghttp3 submodule update --init --recursive
-          cmake -S ../nghttp3 -B ../nghttp3-build -G Ninja -DCMAKE_INSTALL_PREFIX="$PWD/../h3-prefix"
+          source third_party/versions.env
+          git clone --depth 1 --branch "$KATHTTP3_NGHTTP3_VERSION" --recurse-submodules https://github.com/ngtcp2/nghttp3.git ../nghttp3
+          cmake -S ../nghttp3 -B ../nghttp3-build -G Ninja \
+            -DCMAKE_INSTALL_PREFIX="$PWD/../h3-prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+            -DENABLE_LIB_ONLY=ON -DBUILD_TESTING=OFF
           cmake --build ../nghttp3-build --parallel
           cmake --install ../nghttp3-build
           git init ../boringssl
           git -C ../boringssl remote add origin https://github.com/google/boringssl.git
-          git -C ../boringssl fetch --depth 1 origin 3c6315e00ab02d7bc9b8922aff1f85d8f81ee130
+          git -C ../boringssl fetch --depth 1 origin "$KATHTTP3_BORINGSSL_REVISION"
           git -C ../boringssl checkout --detach FETCH_HEAD
-          cmake -S ../boringssl -B ../boringssl-build -G Ninja -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-          cmake --build ../boringssl-build --parallel
-          # The BoringSSL archives are deliberately static.  ngtcp2's CMake
-          # symbol probes link them with the C linker, which is not reliable
-          # for this pinned C++ archive.  Assert the two required declarations
-          # in the fixed source and seed the corresponding CMake cache values.
-          grep -q '^#define OPENSSL_IS_BORINGSSL' ../boringssl/include/openssl/base.h
-          grep -q 'SSL_set_quic_early_data_context' ../boringssl/include/openssl/ssl.h
-          git clone --depth 1 --branch v1.24.0 --recurse-submodules https://github.com/ngtcp2/ngtcp2.git ../ngtcp2
-          cmake -S ../ngtcp2 -B ../ngtcp2-build -G Ninja -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_INSTALL_PREFIX="$PWD/../quic-prefix" -DENABLE_EXAMPLES=ON -DENABLE_OPENSSL=OFF -DENABLE_BORINGSSL=ON \
-            -DHAVE_BORINGSSL=1 -DHAVE_SSL_SET_QUIC_EARLY_DATA_CONTEXT=1 \
+          cmake -S ../boringssl -B ../boringssl-build -G Ninja \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_TESTING=OFF
+          cmake --build ../boringssl-build --target ssl crypto --parallel
+          git clone --depth 1 --branch "$KATHTTP3_NGTCP2_VERSION" --recurse-submodules https://github.com/ngtcp2/ngtcp2.git ../ngtcp2
+          git -C ../ngtcp2 apply "$PWD/third_party/patches/ngtcp2-boringssl-null-crypto-context.patch"
+          cmake -S ../ngtcp2 -B ../ngtcp2-build -G Ninja \
+            -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_INSTALL_PREFIX="$PWD/../quic-prefix" \
+            -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF \
+            -DENABLE_EXAMPLES=ON -DENABLE_OPENSSL=OFF -DENABLE_BORINGSSL=ON \
             -DBORINGSSL_INCLUDE_DIR="$PWD/../boringssl/include" \
             -DBORINGSSL_LIBRARIES="$PWD/../boringssl-build/libssl.a;$PWD/../boringssl-build/libcrypto.a" \
             -DLIBNGHTTP3_INCLUDE_DIR="$PWD/../h3-prefix/include" \
@@ -148,20 +147,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
-            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+            ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+            ${{ env.ANDROID_HOME }}/cmake/4.1.2
             third_party/src
             third_party/build-android
             third_party/android-deps
           key: native-deps-${{ runner.os }}-${{ hashFiles('third_party/versions.env', 'third_party/versions.cmake', 'third_party/patches/**', 'scripts/build-android-deps.sh') }}
       - run: >-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "ndk;27.0.12077973" "cmake;3.22.1"
-      - run: ./gradlew --no-daemon buildAndroidNativeDeps -PandroidNativeDepsAbi=x86_64 -PandroidNativeDepsJobs=2
+          "ndk;30.0.16248370" "cmake;4.1.2"
+      - run: bash scripts/build-android-deps.sh --abi x86_64 --jobs 2
       - run: sudo apt-get update -qq && sudo apt-get install -y clang clang-tidy cppcheck cmake ninja-build
       - run: >-
           cmake -S . -B build-tidy -G Ninja
