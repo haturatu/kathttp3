@@ -8,9 +8,9 @@ I wanted a client that could use HTTP/3 directly without pulling in Cronet, whil
 the way Android applications make requests with Kotlin coroutines. That is why the transport lives
 in native code, with a relatively small Kotlin-facing API.
 
-On Android, QUIC and HTTP/3 use **ngtcp2 1.24.0**, **nghttp3 1.17.0**, and a pinned BoringSSL
-revision. Host builds can use ngtcp2's OpenSSL crypto integration instead. The native engine is also
-accessible through a versioned C ABI.
+On Android, QUIC and HTTP/3 use pinned versions of ngtcp2, nghttp3, and BoringSSL. Host builds can
+use ngtcp2's OpenSSL crypto integration instead. The native engine is also accessible through a
+versioned C ABI.
 
 This is **HTTP/3 only**, not a wrapper around an HTTP client that silently falls back to HTTP/2.
 That distinction matters when the server or network blocks UDP.
@@ -434,9 +434,9 @@ revisions are maintained in `third_party/versions.env`:
 
 | Dependency | Revision | License |
 | --- | --- | --- |
-| ngtcp2 | `v1.24.0` | MIT |
-| nghttp3 | `v1.17.0` | MIT |
-| BoringSSL | `3c6315e00ab02d7bc9b8922aff1f85d8f81ee130` | ISC/BSD-style; refer to the upstream license |
+| ngtcp2 | `v1.26.0` | MIT |
+| nghttp3 | `v1.19.0` | MIT |
+| BoringSSL | `0.20261208.0` (`c7106ddc0d6b65b3bfbc82513f521ab7f53dbe94`) | ISC/BSD-style, see the upstream license |
 
 The script produces `libngtcp2.a`, `libngtcp2_crypto_boringssl.a`, `libnghttp3.a`, `libssl.a`, and
 `libcrypto.a` under `third_party/android-deps/<ABI>/lib/`, alongside the corresponding headers.
@@ -512,7 +512,7 @@ host build.
 ```sh
 ngtcp2_src=$(mktemp -d)
 ngtcp2_prefix="$HOME/.local/kathttp3-deps"
-git clone --depth 1 --branch v1.25.0 https://github.com/ngtcp2/ngtcp2.git "$ngtcp2_src"
+git clone --depth 1 --branch v1.26.0 https://github.com/ngtcp2/ngtcp2.git "$ngtcp2_src"
 cmake -S "$ngtcp2_src" -B "$ngtcp2_src/build" \
   -DCMAKE_INSTALL_PREFIX="$ngtcp2_prefix" -DCMAKE_INSTALL_LIBDIR=lib \
   -DENABLE_LIB_ONLY=ON -DENABLE_OPENSSL=ON -DBUILD_TESTING=OFF
