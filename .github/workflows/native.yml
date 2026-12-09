@@ -8,7 +8,9 @@ on:
       - "tests/**"
       - "CMakeLists.txt"
       - "scripts/build-android-deps.sh"
-      - "third_party/versions.*"
+      - "scripts/native-deps.sh"
+      - ".gitmodules"
+      - "third_party/upstream/**"
       - "third_party/patches/**"
       - ".clang-format"
       - ".clang-tidy"
@@ -21,7 +23,9 @@ on:
       - "tests/**"
       - "CMakeLists.txt"
       - "scripts/build-android-deps.sh"
-      - "third_party/versions.*"
+      - "scripts/native-deps.sh"
+      - ".gitmodules"
+      - "third_party/upstream/**"
       - "third_party/patches/**"
       - ".clang-format"
       - ".clang-tidy"
@@ -82,21 +86,22 @@ jobs:
             cmake ninja-build pkg-config git openssl libev-dev libbrotli-dev g++-14
       - name: Build ngtcp2 example HTTP/3 server
         run: |
-          source third_party/versions.env
-          git clone --depth 1 --branch "$KATHTTP3_NGHTTP3_VERSION" --recurse-submodules https://github.com/ngtcp2/nghttp3.git ../nghttp3
+          ROOT_DIR="$PWD"
+          source scripts/native-deps.sh
+          nghttp3_revision=$(native_dep_revision nghttp3)
+          boringssl_revision=$(native_dep_revision boringssl)
+          ngtcp2_revision=$(native_dep_revision ngtcp2)
+          checkout_native_dep nghttp3 "$nghttp3_revision" ../nghttp3
           cmake -S ../nghttp3 -B ../nghttp3-build -G Ninja \
             -DCMAKE_INSTALL_PREFIX="$PWD/../h3-prefix" -DCMAKE_INSTALL_LIBDIR=lib \
             -DENABLE_LIB_ONLY=ON -DBUILD_TESTING=OFF
           cmake --build ../nghttp3-build --parallel
           cmake --install ../nghttp3-build
-          git init ../boringssl
-          git -C ../boringssl remote add origin https://github.com/google/boringssl.git
-          git -C ../boringssl fetch --depth 1 origin "$KATHTTP3_BORINGSSL_REVISION"
-          git -C ../boringssl checkout --detach FETCH_HEAD
+          checkout_native_dep boringssl "$boringssl_revision" ../boringssl
           cmake -S ../boringssl -B ../boringssl-build -G Ninja \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_TESTING=OFF
           cmake --build ../boringssl-build --target ssl crypto --parallel
-          git clone --depth 1 --branch "$KATHTTP3_NGTCP2_VERSION" --recurse-submodules https://github.com/ngtcp2/ngtcp2.git ../ngtcp2
+          checkout_native_dep ngtcp2 "$ngtcp2_revision" ../ngtcp2
           git -C ../ngtcp2 apply "$PWD/third_party/patches/ngtcp2-boringssl-null-crypto-context.patch"
           cmake -S ../ngtcp2 -B ../ngtcp2-build -G Ninja \
             -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_INSTALL_PREFIX="$PWD/../quic-prefix" \
@@ -147,6 +152,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Read native dependency tree
+        id: native-pins
+        run: |
+          tree=$(git rev-parse HEAD:third_party/upstream)
+          printf 'tree=%s\n' "$tree" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -155,7 +165,7 @@ jobs:
             third_party/src
             third_party/build-android
             third_party/android-deps
-          key: native-deps-${{ runner.os }}-${{ hashFiles('third_party/versions.env', 'third_party/versions.cmake', 'third_party/patches/**', 'scripts/build-android-deps.sh') }}
+          key: native-deps-${{ runner.os }}-${{ steps.native-pins.outputs.tree }}-${{ hashFiles('.gitmodules', 'third_party/patches/**', 'scripts/build-android-deps.sh', 'scripts/native-deps.sh') }}
       - run: >-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "ndk;30.0.16248370" "cmake;4.1.2"

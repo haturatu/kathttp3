@@ -427,14 +427,15 @@ with the native core and host tests, then reproduce on a device.
 
 ### Android native dependencies
 
-The build script downloads pinned sources instead of using Android's private BoringSSL ABI. The
-revisions are maintained in `third_party/versions.env`:
+The build script downloads the revisions pinned by the Git submodules under `third_party/upstream/`.
+Dependabot checks these pins weekly and opens update pull requests. To see the pinned commits, run
+`git submodule status --cached` from the repository root.
 
-| Dependency | Revision | License |
-| --- | --- | --- |
-| ngtcp2 | `v1.26.0` | MIT |
-| nghttp3 | `v1.19.0` | MIT |
-| BoringSSL | `0.20261208.0` (`c7106ddc0d6b65b3bfbc82513f521ab7f53dbe94`) | ISC/BSD-style, see the upstream license |
+| Dependency | License |
+| --- | --- |
+| ngtcp2 | MIT |
+| nghttp3 | MIT |
+| BoringSSL | ISC/BSD-style, see the upstream license |
 
 The script produces `libngtcp2.a`, `libngtcp2_crypto_boringssl.a`, `libnghttp3.a`, `libssl.a`, and
 `libcrypto.a` under `third_party/android-deps/<ABI>/lib/`, alongside the corresponding headers.
@@ -716,7 +717,7 @@ There are a few things the implementation deliberately does not promise yet:
 | `tests/interop/` | HTTP/3 smoke-test client |
 | `tests/fuzz/` | Parser and protocol fuzz targets |
 | `scripts/build-android-deps.sh` | Reproducible native dependency builds |
-| `third_party/versions.env` | Pinned upstream revisions |
+| `third_party/upstream/` | Git submodules with pinned upstream revisions |
 | `third_party/android-deps/` | Generated ABI-specific libraries and headers |
 
 ## License

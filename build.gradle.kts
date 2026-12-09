@@ -8,6 +8,10 @@ plugins {
 val nativeDepsAbi = providers.gradleProperty("androidNativeDepsAbi")
 val nativeDepsJobs = providers.gradleProperty("androidNativeDepsJobs")
 val nativeDepsParallelAbis = providers.gradleProperty("androidNativeDepsParallelAbis")
+val nativeDependencyPins = providers.exec {
+    workingDir(rootDir)
+    commandLine("git", "ls-files", "--stage", "--", "third_party/upstream")
+}.standardOutput.asText
 
 tasks.register<Exec>("buildAndroidNativeDeps") {
     group = "build"
@@ -20,9 +24,10 @@ tasks.register<Exec>("buildAndroidNativeDeps") {
         command += listOf("--parallel-abis", it)
     }
     commandLine(command)
+    inputs.property("nativeDependencyPins", nativeDependencyPins)
+    inputs.file(".gitmodules")
     inputs.file("scripts/build-android-deps.sh")
-    inputs.file("third_party/versions.env")
-    inputs.file("third_party/versions.cmake")
+    inputs.file("scripts/native-deps.sh")
     inputs.dir("third_party/patches")
     outputs.dir("third_party/android-deps")
 }

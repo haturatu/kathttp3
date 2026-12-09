@@ -1,0 +1,9 @@
+[submodule "boringssl"]
+	path = third_party/upstream/boringssl
+	url = https://github.com/google/boringssl.git
+[submodule "nghttp3"]
+	path = third_party/upstream/nghttp3
+	url = https://github.com/ngtcp2/nghttp3.git
+[submodule "ngtcp2"]
+	path = third_party/upstream/ngtcp2
+	url = https://github.com/ngtcp2/ngtcp2.git
