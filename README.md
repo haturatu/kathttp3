@@ -30,7 +30,7 @@ dependencies is the main difference from adding an ordinary Kotlin-only library.
 | Component | Requirement |
 | --- | --- |
 | Android runtime | API 26 or later |
-| Android build | Android SDK platform 37, NDK `27.0.12077973`, CMake 3.22.1 or newer |
+| Android build | Android SDK platform 37, NDK `27.0.12077973`, CMake `3.22.1` |
 | Build tools | JDK 17, Git, Gradle wrapper included in this repository |
 | Native core | C++20, ngtcp2, nghttp3, BoringSSL |
 | Native Android targets | `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86` |
@@ -39,6 +39,40 @@ The example application targets Android API 36, while the library and example co
 37. Set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to the Android SDK path. `ANDROID_NDK_HOME` may be set
 to select an NDK explicitly. Ninja is recommended; the native dependency script can fall back to
 Unix Makefiles.
+
+### Install Android development tools on Linux
+
+On Ubuntu and Debian, install the build utilities with `apt`.
+
+```sh
+sudo apt update
+sudo apt install curl git make ninja-build unzip
+```
+
+Install JDK 17 with `sudo apt install openjdk-17-jdk` where the package is available. On Debian
+releases without it, set `JAVA_HOME` to the installation directory of
+[Temurin 17](https://adoptium.net/temurin/releases/?version=17).
+
+On Arch Linux, install the tools and JDK 17.
+
+```sh
+sudo pacman -Syu --needed curl git jdk17-openjdk make ninja unzip
+```
+
+On Fedora, install the tools and set `JAVA_HOME` to a
+[Temurin 17 JDK](https://adoptium.net/temurin/releases/?version=17).
+
+```sh
+sudo dnf install curl git make ninja-build unzip
+```
+
+In Android Studio's SDK Manager, install the Android 37.0 SDK Platform, SDK Build-Tools `37.0.0`,
+NDK `27.0.12077973`, and CMake `3.22.1`. If Gradle cannot find `android-37` after installation, check
+whether the platform is installed as `android-37.0` and use the SDK directory symlink shown in
+the [Android CI setup](.github/workflows/android-build.yml).
+
+To install the example app on a device, install SDK Platform-Tools and add its `platform-tools/`
+directory to `PATH` so `make adbinstall` can find `adb`.
 
 ### Build the Android library and example
 
@@ -429,12 +463,75 @@ copied from old release notes.
 A host build is useful for checking protocol handling without waiting for Gradle, Android packaging,
 or an emulator.
 
-On Linux, install CMake 3.22.1 or newer, a C++20 compiler, pkg-config, and compatible development
-packages for ngtcp2, nghttp3, and `libngtcp2_crypto_ossl` (the default host TLS integration). To use
-BoringSSL on host builds, configure the corresponding ngtcp2 crypto integration and BoringSSL
-include/library paths. The host configuration does not require JNI for the ordinary core tests.
+#### Install Linux host build dependencies
+
+The default host build requires CMake 3.22.1 or newer, a C++20 compiler, pkg-config, nghttp3 1.14.0
+or newer, and ngtcp2 1.23.0 or newer with the `libngtcp2_crypto_ossl` backend for OpenSSL 3.5 or
+newer.
+
+On Arch Linux, `libngtcp2` provides the OpenSSL backend.
 
 ```sh
+sudo pacman -Syu --needed cmake gcc libnghttp3 libngtcp2 make openssl pkgconf
+```
+
+On Ubuntu 26.10 (with `universe` enabled) or Debian testing, install the development packages.
+
+```sh
+sudo apt update
+sudo apt install build-essential cmake libnghttp3-dev libngtcp2-crypto-ossl-dev \
+  libngtcp2-dev libssl-dev pkg-config
+```
+
+On Debian 13, enable `trixie-backports` for nghttp3. If backports provides ngtcp2 1.23.0 or
+newer, install `libngtcp2-dev` and `libngtcp2-crypto-ossl-dev` from there as well. Otherwise, build
+ngtcp2 from source using the steps below. See the
+[Debian Backports instructions](https://backports.debian.org/Instructions/).
+
+```sh
+sudo apt update
+sudo apt install build-essential cmake git libssl-dev pkg-config
+sudo apt install -t trixie-backports libnghttp3-dev
+```
+
+On Fedora, install the toolchain and development packages.
+
+```sh
+sudo dnf install cmake gcc gcc-c++ git libnghttp3-devel make openssl-devel pkgconf-pkg-config
+```
+
+If Fedora provides ngtcp2 1.23.0 or newer, install `ngtcp2-devel` and `ngtcp2-crypto-ossl-devel`
+with `dnf`. Otherwise, build ngtcp2 from source using the steps below.
+
+#### Build ngtcp2 from source
+
+If your distribution supplies OpenSSL 3.5 or newer and an older ngtcp2, install a compatible
+ngtcp2 in a user-owned prefix. Keep the `PKG_CONFIG_PATH` setting in the shell you use for the
+host build.
+
+```sh
+ngtcp2_src=$(mktemp -d)
+ngtcp2_prefix="$HOME/.local/kathttp3-deps"
+git clone --depth 1 --branch v1.25.0 https://github.com/ngtcp2/ngtcp2.git "$ngtcp2_src"
+cmake -S "$ngtcp2_src" -B "$ngtcp2_src/build" \
+  -DCMAKE_INSTALL_PREFIX="$ngtcp2_prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+  -DENABLE_LIB_ONLY=ON -DENABLE_OPENSSL=ON -DBUILD_TESTING=OFF
+cmake --build "$ngtcp2_src/build" --parallel
+cmake --install "$ngtcp2_src/build"
+export PKG_CONFIG_PATH="$ngtcp2_prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+```
+
+To use BoringSSL on host builds, follow the configuration for the ngtcp2 BoringSSL backend and
+library paths in the [interop CI build](.github/workflows/native.yml).
+
+#### Build and run the host tests
+
+For the default OpenSSL build, use `pkg-config` to check that the required libraries are available.
+Build and run the host tests with JNI disabled.
+
+```sh
+pkg-config --print-errors --exists 'libngtcp2 >= 1.23.0' 'libnghttp3 >= 1.14.0' \
+  libngtcp2_crypto_ossl
 cmake -S . -B build -DKATHTTP3_BUILD_TESTS=ON -DKATHTTP3_BUILD_JNI=OFF
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
