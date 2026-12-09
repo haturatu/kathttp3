@@ -30,13 +30,13 @@ dependencies is the main difference from adding an ordinary Kotlin-only library.
 | Component | Requirement |
 | --- | --- |
 | Android runtime | API 26 or later |
-| Android build | Android SDK platform 37, NDK `27.0.12077973`, CMake `3.22.1` |
+| Android build | Android SDK platform 37.2, NDK `30.0.16248370`, CMake `4.1.2` |
 | Build tools | JDK 17, Git, Gradle wrapper included in this repository |
 | Native core | C++20, ngtcp2, nghttp3, BoringSSL |
 | Native Android targets | `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86` |
 
-The example application targets Android API 36, while the library and example compile against SDK
-37. Set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to the Android SDK path. `ANDROID_NDK_HOME` may be set
+The example application targets Android API 36. Both modules compile against SDK 37.2.
+Set `ANDROID_HOME` or `ANDROID_SDK_ROOT` to the Android SDK path. `ANDROID_NDK_HOME` may be set
 to select an NDK explicitly. Ninja is recommended; the native dependency script can fall back to
 Unix Makefiles.
 
@@ -66,10 +66,8 @@ On Fedora, install the tools and set `JAVA_HOME` to a
 sudo dnf install curl git make ninja-build unzip
 ```
 
-In Android Studio's SDK Manager, install the Android 37.0 SDK Platform, SDK Build-Tools `37.0.0`,
-NDK `27.0.12077973`, and CMake `3.22.1`. If Gradle cannot find `android-37` after installation, check
-whether the platform is installed as `android-37.0` and use the SDK directory symlink shown in
-the [Android CI setup](.github/workflows/android-build.yml).
+In Android Studio's SDK Manager, install the Android 37.2 SDK Platform, SDK Build-Tools `37.0.0`,
+NDK `30.0.16248370`, and CMake `4.1.2`.
 
 To install the example app on a device, install SDK Platform-Tools and add its `platform-tools/`
 directory to `PATH` so `make adbinstall` can find `adb`.
@@ -454,9 +452,8 @@ under `third_party/src/` and intermediates under `third_party/build-android/`. C
 checked against dependency revisions, the recipe, expected static libraries, and the Android API
 level before reuse.
 
-The project uses the Gradle 9.8.1 wrapper, Android Gradle Plugin 9.4.1, and Compose compiler plugin
-2.4.21. Build tooling versions should be checked against the repository's Gradle files rather than
-copied from old release notes.
+The project uses the Gradle 9.9.3 wrapper, Android Gradle Plugin 9.5.3, and Compose compiler plugin
+2.5.0.
 
 ### Host core build and tests
 

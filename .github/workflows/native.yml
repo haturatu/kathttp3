@@ -156,15 +156,15 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
-            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+            ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+            ${{ env.ANDROID_HOME }}/cmake/4.1.2
             third_party/src
             third_party/build-android
             third_party/android-deps
           key: native-deps-${{ runner.os }}-${{ hashFiles('third_party/versions.env', 'third_party/versions.cmake', 'third_party/patches/**', 'scripts/build-android-deps.sh') }}
       - run: >-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "ndk;27.0.12077973" "cmake;3.22.1"
+          "ndk;30.0.16248370" "cmake;4.1.2"
       - run: ./gradlew --no-daemon buildAndroidNativeDeps -PandroidNativeDepsAbi=x86_64 -PandroidNativeDepsJobs=2
       - run: sudo apt-get update -qq && sudo apt-get install -y clang clang-tidy cppcheck cmake ninja-build
       - run: >-
